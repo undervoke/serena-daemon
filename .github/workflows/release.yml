@@ -28,6 +28,13 @@ jobs:
           {
             echo "Third-party software notices for serena-daemon ($GITHUB_REF_NAME)"
             echo ""
+            echo "================================================================================"
+            echo "Go standard library and runtime $(go env GOVERSION)"
+            echo "================================================================================"
+            cat "$(go env GOROOT)/LICENSE"
+            echo ""
+            cat third_party/go-stdlib-notices.txt
+            echo ""
             go list -deps -f '{{if and .Module (not .Module.Main)}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}' ./cmd/serena-daemon | sort -u | while read -r mod ver dir; do
               echo "================================================================================"
               echo "$mod $ver"
