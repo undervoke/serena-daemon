@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   smoke:
-    runs-on: macos-15
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -18,7 +18,8 @@ jobs:
           go-version-file: go.mod
       - name: Install uv and serena-agent
         run: |
-          brew install uv
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          export PATH="$HOME/.local/bin:$PATH"
           uv tool install -p 3.13 serena-agent
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Build serena-daemon
