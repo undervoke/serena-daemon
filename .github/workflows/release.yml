@@ -18,35 +18,14 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race -count=1 ./...
       - env:
           CGO_ENABLED: '0'
           GOOS: darwin
           GOARCH: arm64
         run: |
           go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o serena-daemon ./cmd/serena-daemon
-          {
-            echo "Third-party software notices for serena-daemon ($GITHUB_REF_NAME)"
-            echo ""
-            echo "================================================================================"
-            echo "Go standard library and runtime $(go env GOVERSION)"
-            echo "================================================================================"
-            cat "$(go env GOROOT)/LICENSE"
-            echo ""
-            cat third_party/go-stdlib-notices.txt
-            echo ""
-            go list -deps -f '{{if and .Module (not .Module.Main)}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}' ./cmd/serena-daemon | sort -u | while read -r mod ver dir; do
-              echo "================================================================================"
-              echo "$mod $ver"
-              echo "================================================================================"
-              for f in "$dir"/LICENSE* "$dir"/NOTICE* "$dir"/COPYING*; do
-                [ -f "$f" ] || continue
-                echo "--- $(basename "$f") ---"
-                cat "$f"
-                echo ""
-              done
-            done
-          } > THIRD_PARTY_NOTICES
+          ./scripts/third-party-notices.sh "$GITHUB_REF_NAME" > THIRD_PARTY_NOTICES
           tar -czf serena-daemon-darwin-arm64.tar.gz serena-daemon LICENSE THIRD_PARTY_NOTICES
           shasum -a 256 serena-daemon-darwin-arm64.tar.gz > serena-daemon-darwin-arm64.tar.gz.sha256
       - env:

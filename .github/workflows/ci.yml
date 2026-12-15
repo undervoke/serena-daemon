@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - env:
+          CGO_ENABLED: '0'
+          GOOS: darwin
+          GOARCH: arm64
+        run: |
+          go build -trimpath -o "$RUNNER_TEMP/serena-daemon" ./cmd/serena-daemon
+          ./scripts/third-party-notices.sh ci > "$RUNNER_TEMP/THIRD_PARTY_NOTICES"
+          test -s "$RUNNER_TEMP/THIRD_PARTY_NOTICES"

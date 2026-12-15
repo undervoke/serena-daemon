@@ -1,0 +1,83 @@
+name: E2E Serena Smoke
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 3 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Install uv and serena-agent
+        run: |
+          brew install uv
+          uv tool install -p 3.13 serena-agent
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build serena-daemon
+        run: go build -o "$RUNNER_TEMP/serena-daemon" ./cmd/serena-daemon
+      - name: Verify auto-detection, catalog probe/cache, and MCP handshake
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+
+          bin_path = os.path.join(os.environ["RUNNER_TEMP"], "serena-daemon")
+          state_home = os.path.join(os.environ["RUNNER_TEMP"], "state")
+          env = dict(os.environ, XDG_STATE_HOME=state_home)
+
+          def run_session(label):
+              proc = subprocess.Popen(
+                  [bin_path, "mcp"],
+                  stdin=subprocess.PIPE,
+                  stdout=subprocess.PIPE,
+                  stderr=subprocess.PIPE,
+                  text=True,
+                  env=env,
+              )
+              def send(obj):
+                  proc.stdin.write(json.dumps(obj) + "\n")
+                  proc.stdin.flush()
+              def recv():
+                  line = proc.stdout.readline()
+                  if not line:
+                      raise RuntimeError(f"{label}: EOF; stderr={proc.stderr.read()}")
+                  return json.loads(line)
+              try:
+                  send({
+                      "jsonrpc": "2.0",
+                      "id": 1,
+                      "method": "initialize",
+                      "params": {
+                          "protocolVersion": "2024-11-05",
+                          "capabilities": {},
+                          "clientInfo": {"name": "ci-smoke", "version": "1.0"},
+                      },
+                  })
+                  init = recv()
+                  assert init["result"]["serverInfo"]["name"] == "serena", init
+                  send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+                  send({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
+                  listed = recv()
+                  tools = [t["name"] for t in listed["result"]["tools"]]
+                  assert "serena_set_project" in tools, tools
+                  assert len(tools) > 1, tools
+                  print(f"{label}: OK ({len(tools)} tools)")
+                  return tools
+              finally:
+                  proc.stdin.close()
+                  proc.wait(timeout=15)
+
+          first = run_session("first-probe")
+          catalog_dir = os.path.join(state_home, "serena-daemon", "catalog")
+          cached_files = [f for f in os.listdir(catalog_dir) if f.endswith(".json")]
+          assert len(cached_files) == 1, cached_files
+          second = run_session("cached-load")
+          assert first == second
+          PY
